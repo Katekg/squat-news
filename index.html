@@ -105,6 +105,10 @@ mark{background:#fff3a0;border-radius:3px;padding:0 1px}
 .mkbtn.on{display:block}
 .toast{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 186px);background:#303030;color:#fff;border-radius:14px;padding:12px 14px;display:none;align-items:center;justify-content:space-between;z-index:50;font-size:14px}
 .toast.on{display:flex}
+#updBar{position:fixed;left:8px;right:8px;top:calc(var(--sat) + 8px);z-index:9998;display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:14px;corner-shape:squircle;background:var(--blue);color:#fff;font-size:14px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+#updBar span{flex:1;font-weight:700}
+#updBar button{border-radius:10px;corner-shape:squircle;padding:6px 12px;font-weight:700;background:#fff;color:var(--blue)}
+#updBar .updX{background:transparent;color:#fff;padding:6px 8px}
 .toast button{color:#a8c7fa;font-weight:700}
 .modal{position:fixed;inset:0;background:#0006;z-index:60;display:none;align-items:flex-end}
 .modal.on{display:flex}
@@ -184,6 +188,25 @@ function TP(e){var t=e.touches[0],h=document.documentElement;
   if(h.classList.contains('l270'))return{x:t.clientY,y:window.innerWidth-t.clientX};
   return{x:t.clientX,y:t.clientY}}
 applyLand();window.addEventListener('orientationchange',function(){setTimeout(applyLand,50)});window.addEventListener('resize',applyLand);
+
+/* 2026-12-02：新しい版の確認（献立買物帳と同じ仕組み）。開いた時・裏から戻った時に公開ページを取ってきて、画面のプログラムが今のと違えば
+   上に「新しい版があります［更新する］」を出す。押すと読み直すだけ（鍵など、この端末に保存した物はそのまま）。Googleの画面では確かめない */
+var MAIN_SRC=document.currentScript?document.currentScript.text:'',updLast=0;
+function checkUpdate(){
+  if(!MAIN_SRC||(typeof google!=='undefined'&&google.script)||Date.now()-updLast<60000||document.getElementById('updBar'))return;updLast=Date.now();
+  var base=location.href.split('#')[0].split('?')[0];
+  fetch(base+'?v='+Date.now(),{cache:'no-store'}).then(function(r){return r.text()}).then(function(html){
+    var srcs=[],re=/<script>([\s\S]*?)<\/script>/g,m;while((m=re.exec(html)))srcs.push(m[1]);srcs.sort(function(a,b){return b.length-a.length});
+    if(!srcs[0]||srcs[0].length<1000||srcs[0]===MAIN_SRC)return;
+    var bar=document.createElement('div');bar.id='updBar';
+    bar.innerHTML='<span>新しい版があります</span><button type="button">更新する</button><button type="button" class="updX" aria-label="閉じる">×</button>';
+    bar.querySelector('button').onclick=function(){location.replace(base+'?v='+Date.now())};
+    bar.querySelector('.updX').onclick=function(){bar.remove()};
+    document.body.appendChild(bar);
+  }).catch(function(){});
+}
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')checkUpdate()});
+setTimeout(checkUpdate,3000);
 
 (function(){
 var $=function(id){return document.getElementById(id)};
