@@ -89,6 +89,12 @@ html,body{height:100%;overflow:hidden}
 .hero{width:100%;max-height:240px;object-fit:cover;display:block;background:#eee}
 .ab{padding:14px 18px 18px}
 .meta{font-size:12px;color:var(--sub)}
+.whyb{font-size:11px;color:var(--blue);background:var(--blue2);border-radius:10px;corner-shape:squircle;padding:2px 8px;margin-left:6px;font-weight:600;vertical-align:1px}
+.why{margin:8px 0 2px;padding:10px 12px;background:#f1f4f9;border-radius:14px;corner-shape:squircle;font-size:12px;color:var(--sub);line-height:1.6}
+.why b{color:var(--ink)}
+.why .wk{display:inline-block;border-radius:8px;corner-shape:squircle;padding:1px 7px;margin:2px 4px 2px 0;font-weight:600;font-size:12px}
+.why .wk.p{background:var(--blue2);color:#041e49}.why .wk.n{background:var(--bad2);color:var(--bad)}
+.why small{display:block;margin-top:6px;font-size:11px}
 .ab h2{font-size:20px;line-height:1.45;margin:6px 0 12px}
 .sec h3{font-size:15px;margin:16px 0 4px;color:#0b3d91}
 .sec p{font-size:16px;line-height:1.85;margin:0}
@@ -245,7 +251,38 @@ function fmtTime(t){if(!t)return'';var d=new Date(t),n=new Date();if(d.toDateStr
 function allArts(){var m={};D.articles.forEach(function(a){m[a.id]=a});(saved||[]).forEach(function(a){if(!m[a.id])m[a.id]=a});return Object.keys(m).map(function(k){return m[k]})}
 function byId(id){var a=allArts();for(var i=0;i<a.length;i++)if(a[i].id===id)return a[i];return null}
 /* 好みの言葉が見出しかキーワードに含まれていれば加点（部分一致） */
-function score(a){var s=0,t=String(a.keywords||'')+' '+String(a.title||'');Object.keys(D.prefs).forEach(function(p){if(p.length>=2&&t.indexOf(p)>=0)s+=Number(D.prefs[p])||0});if(a.kind==='おすすめ')s+=3;return s}
+/* 2026-12-04：おすすめの点の内訳（どの好みのキーワードが効いたか）。score はその合計 */
+function reasons(a){var out=[],t=String(a.keywords||'')+' '+String(a.title||'');Object.keys(D.prefs).forEach(function(p){var v=Number(D.prefs[p])||0;if(p.length>=2&&v&&t.indexOf(p)>=0)out.push([p,v])});out.sort(function(x,y){return Math.abs(y[1])-Math.abs(x[1])});if(a.kind==='おすすめ')out.unshift(['「'+(a.rel||'好み')+'」で探した記事',3]);return out}
+function score(a){return reasons(a).reduce(function(s,r){return s+r[1]},0)}
+function whyHtml(a){
+  var rs=reasons(a),tot=score(a),f=function(v){return (v>0?'+':'')+(Math.round(v*10)/10)};
+  var h='<b>好みの点：'+f(tot)+'</b>（高いほど「おすすめ」の上に出ます）<br>';
+  h+=rs.length?rs.slice(0,8).map(function(r){return '<span class="wk '+(r[1]>0?'p':'n')+'">'+esc(r[0])+' '+f(r[1])+'</span>'}).join(''):'好みのキーワードとの一致はまだありません。新しい順で出ています。';
+  if(revisit[a.id])h+='<br>点がマイナスの話題ですが、興味が戻ったか確かめるため、久しぶりに混ぜて出しています。';
+  if(a.kind==='関連')h+='<br>マーカー「'+esc(a.rel||'')+'」の関連記事です。';
+  if(a.kind==='共有')h+='<br>自分で共有した記事です。';
+  return h+'<small>👍・☆・じっくり読む（40秒以上）・開く で点が上がり、👎・すぐ閉じる（5秒未満）・一覧で3回見て開かない で下がります。</small>';
+}
+/* 2026-12-04：👍以外の動き（読んだ時間・見送り）もサーバーに送って好みに反映する。1つの記事につき1回だけ */
+var dwell={id:null,t0:0,acc:0},hiddenAt=0;
+function dwellStart(id){if(dwell.id===id)return;dwellEnd();dwell={id:id,t0:document.visibilityState==='visible'?Date.now():0,acc:0}}
+function dwellEnd(){
+  if(!dwell.id)return;var id=dwell.id,sec=(dwell.acc+(dwell.t0?Date.now()-dwell.t0:0))/1000;dwell={id:null,t0:0,acc:0};
+  var a=byId(id);if(!a||(a.seen&&a.seen!=='見送り'))return;a.seen=Math.round(sec)+'秒';cacheSave();run('readSignal',[id,sec],function(){},function(){});
+}
+document.addEventListener('visibilitychange',function(){
+  if(document.visibilityState==='hidden'){hiddenAt=Date.now();if(dwell.id&&dwell.t0){dwell.acc+=Date.now()-dwell.t0;dwell.t0=0}}
+  else{if(dwell.id&&!dwell.t0)dwell.t0=Date.now();if(hiddenAt&&Date.now()-hiddenAt>1800000)impSeen={}}
+});
+var impSeen={},IMP=lsGet('snImp',{});
+function impHit(id){
+  if(impSeen[id])return;impSeen[id]=1;var a=byId(id);if(!a||a.read||a.rating||a.star||a.seen)return;
+  IMP[id]=(IMP[id]||0)+1;
+  if(IMP[id]>=3){delete IMP[id];a.seen='見送り';cacheSave();run('ignored',[id],function(){},function(){})}
+  lsSet('snImp',IMP);
+}
+var impIO=('IntersectionObserver' in window)?new IntersectionObserver(function(es){es.forEach(function(e){var el=e.target;if(e.isIntersecting){clearTimeout(el._imp);el._imp=setTimeout(function(){impHit(el.dataset.id)},1500)}else clearTimeout(el._imp)})},{root:$('scr'),threshold:0.6}):null;
+function observeRows(){if(!impIO)return;impIO.disconnect();if(filter!=='all'&&filter!=='rec')return;Array.prototype.forEach.call($('list').querySelectorAll('.row'),function(r){impIO.observe(r)})}
 function hasMarker(id){return D.markers.some(function(m){return m.id===id})}
 
 /* ---------- 一覧 ---------- */
@@ -290,6 +327,7 @@ function renderList(){
   var n=[];
   if(!D.hasKey)n.push('<div class="note">Geminiのキーがまだ設定されていないため、記事を要約できません。</div>');
   $('notes').innerHTML=n.join('');
+  observeRows();
 }
 $('list').addEventListener('click',function(e){
   var row=e.target.closest('.row');if(!row||row.dataset.swiped)return;
@@ -341,11 +379,12 @@ function openDetail(id,ids){
   var a=byId(id);if(!a)return;var first=!curId;if(first)listScroll=$('scr').scrollTop;curId=id;
   if(ids)navIds=ids;if(navIds.indexOf(id)<0)navIds=[id];
   if(!a.read){a.read=true;run('setRead',[id]);cacheSave()}
+  dwellStart(id);
   $('listView').style.display='none';$('detView').classList.add('on');renderDetail();$('scr').scrollTop=0;
   if(first)history.pushState({d:1},'');
 }
 function goBackToOrigin(){var b=backStack.pop();navIds=b.nav;openDetail(b.id)}
-function closeDetail(){curId=null;backStack=[];$('detView').classList.remove('on');$('listView').style.display='';$('mkBtn').classList.remove('on');renderList();$('scr').scrollTop=listScroll}
+function closeDetail(){dwellEnd();curId=null;backStack=[];$('detView').classList.remove('on');$('listView').style.display='';$('mkBtn').classList.remove('on');renderList();$('scr').scrollTop=listScroll}
 window.addEventListener('popstate',function(){if(curId)closeDetail()});
 function marksFor(id){return D.markers.filter(function(m){return m.id===id}).map(function(m){return m.text})}
 function highlight(text,marks){
@@ -370,7 +409,7 @@ function renderDetail(){
   var pos=navIds.indexOf(a.id);
   $('detView').innerHTML='<div class="pg" id="pg"><button class="back" id="back">'+(backStack.length?'‹ 元の記事に戻る':'‹ 一覧に戻る')+(navIds.length>1?'<span class="navpos">← '+(pos+1)+' / '+navIds.length+' →</span>':'')+'</button><div class="art">'+
     (a.image?'<img class="hero" src="'+esc(a.image)+'" referrerpolicy="no-referrer" onerror="this.remove()">':'')+
-    '<div class="ab"><div class="meta">'+esc(a.source)+'・'+fmtTime(a.added)+(a.rel?'・「'+esc(a.rel)+'」から':'')+'</div><h2>'+highlight(a.title,marks)+'</h2><div id="body">'+secs+'</div>'+
+    '<div class="ab"><div class="meta">'+esc(a.source)+'・'+fmtTime(a.added)+(a.rel?'・「'+esc(a.rel)+'」から':'')+'<button class="whyb" id="whyB">なぜ？</button></div><div class="why" id="whyBox" hidden>'+whyHtml(a)+'</div><h2>'+highlight(a.title,marks)+'</h2><div id="body">'+secs+'</div>'+
     '<div class="acts"><div class="pill"><button data-r="-1" class="'+(a.rating<0?'on':'')+'">'+ICON_DOWN+'</button><button data-r="1" class="'+(a.rating===1?'on':'')+'">'+ICON_UP+'</button><button data-r="2" class="'+(a.rating===2?'on':'')+'">'+ICON_UP2+'</button></div>'+
     '<button class="bigstar'+(a.star?' on':'')+'" id="dStar">'+(a.star?'★':'☆')+'</button></div>'+
     '<a class="orig" id="orig">詳しくは元の記事へ（'+esc(a.source)+'）›</a><a class="orig" id="more" style="margin-top:8px;background:#fff4e5;color:#8a4b00">🔎 これに関連するニュースをもっと見る ›</a></div></div>'+
@@ -378,6 +417,7 @@ function renderDetail(){
   $('back').onclick=function(){if(backStack.length)goBackToOrigin();else history.back()};
   $('more').onclick=function(){var q=marks.length?marks[marks.length-1]:String(a.keywords||a.title).split(',').filter(Boolean).slice(0,2).join(' ');/* 既定ブラウザのChromeで開く（Chrome用の開き方） */window.open('googlechromes:\/\/www.google.com/search?tbm=nws&q='+encodeURIComponent(q),'_blank')};
   $('dStar').onclick=function(){toggleStar(a.id)};
+  $('whyB').onclick=function(){var b=$('whyBox');b.hidden=!b.hidden};
   $('orig').onclick=function(){window.open(a.url,'_blank')};
   Array.prototype.forEach.call($('detView').querySelectorAll('.pill button'),function(b){b.onclick=function(){setRating(a.id,Number(b.dataset.r))}});
   $('relList').onclick=function(e){var row=e.target.closest('.row');if(!row)return;if(e.target.closest('[data-star]')){toggleStar(row.dataset.id);return}backStack.push({id:a.id,nav:navIds.slice()});openDetail(row.dataset.id,rel.map(function(x){return x.id}))};
