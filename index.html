@@ -575,9 +575,9 @@ $('btnSettings').onclick=function(){
     '<div class="fld"><label>テンポの見方</label><div style="font-size:12px;color:#5f6368;line-height:1.6">「2-1-2」＝下げ2秒・止め1秒・上げ2秒。下げる間は低い音、止めるは高い音、上がる間は中くらいの音が1秒ごとに鳴ります。数えた時は「ポン」。<br>iPhoneのマナーモード中は鳴らないことがあります。</div></div>'+
     '<div class="fld"><label>共有ショートカット用のURL</label><div style="font-size:12px;color:#5f6368;line-height:1.6">ショートカットの「URLの内容を取得」に、このURLと「URLエンコード済みのテキスト」をつなげて入れます。</div><button class="sec2" id="sCopyShare" style="width:100%;padding:10px;border-radius:12px;margin-top:6px;font-weight:700">URLをコピー</button></div>'+
     '<div class="btns"><button class="sec2" id="sReset">今日の回数をリセット</button><button class="sec2" id="sClose">閉じる</button><button class="pri" id="sSave">保存</button></div>';
-  $('modal').classList.add('on');
+  $('modal').classList.add('on');sheet0=sheetSnap();
   $('sTh').oninput=function(){$('vTh').textContent=this.value};$('sGap').oninput=function(){$('vGap').textContent=this.value};$('sVol').oninput=function(){$('vVol').textContent=Math.round(this.value*100)+'%'};
-  $('sClose').onclick=closeModal;
+  $('sClose').onclick=leaveModal;
   $('sCopyShare').onclick=function(){var u='https:\/\/script.google.com/macros/s/AKfycbwNI3o_SQlAEg6QOA8x-m5Z5_gJYafdnEuoc-S9KV3_zmqd4LfdDd3nK_B2eOW_exK2aw/exec?key='+(D.shareKey||'')+'&add=';if(!D.shareKey){toast('もう一度アプリを開き直してから押してください');return}navigator.clipboard.writeText(u).then(function(){toast('コピーしました')},function(){prompt('このURLをコピーしてください',u)})};
   $('sReset').onclick=function(){if(!confirm('今日のスクワットの回数を0に戻しますか？'))return;W={set:1,reps:0,done:false};saveW();lsSet('sn_ach',null);updateGoals();closeModal()};
   $('sSave').onclick=function(){
@@ -588,7 +588,11 @@ $('btnSettings').onclick=function(){
   };
 };
 function closeModal(){$('modal').classList.remove('on')}
-$('modal').onclick=function(e){if(e.target===$('modal'))closeModal()};
+/* 2026-12-06：背景（枠の外）や「閉じる」で閉じる時、開いた時から何か変えていたら、確かめてから閉じる */
+var sheet0='';
+function sheetSnap(){return JSON.stringify(Array.prototype.map.call($('sheet').querySelectorAll('input,select,textarea'),function(el){return el.type==='checkbox'?el.checked:el.value}))}
+function leaveModal(){if(sheetSnap()===sheet0||confirm('入力中の内容を捨てて閉じますか？'))closeModal()}
+$('modal').onclick=function(e){if(e.target===$('modal'))leaveModal()};
 
 /* ---------- 更新 ---------- */
 $('btnRefresh').onclick=function(){
